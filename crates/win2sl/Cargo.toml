@@ -1,0 +1,19 @@
+[package]
+name = "win2sl"
+description = "Facade for the WIN-to-SeedLink toolchain: WIN codec, UDP ingestion and SDS/miniSEED export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["win32", "seedlink", "seismic"]
+categories = ["science"]
+readme = "README.md"
+
+[dependencies]
+win2sl-codec = { workspace = true }
+win2sl-ingest = { workspace = true }
+win2sl-export = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true

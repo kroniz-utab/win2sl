@@ -1,0 +1,287 @@
+use std::collections::{HashMap, VecDeque};
+use std::net::{Ipv4Addr, SocketAddr};
+use std::time::{Duration, Instant};
+
+use socket2::{Domain, Protocol, Socket, Type};
+use tokio::net::UdpSocket;
+use win2sl_codec::udp::{PacketSequenceOutcome, ResendBitmap};
+
+use crate::config::IngestConfig;
+use crate::error::IngestError;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PendingResend {
+    pub target: SocketAddr,
+    pub pkt_no: u8,
+    pub send_at: Instant,
+}
+
+#[derive(Debug)]
+struct HostState {
+    bitmap: ResendBitmap,
+    last_seen_seq: u64,
+    last_orig_pkt_no: Option<u8>,
+}
+
+#[derive(Debug)]
+pub struct HostTracker {
+    max_hosts: usize,
+    resend_delay: Duration,
+    no_resend: bool,
+    hosts: HashMap<SocketAddr, HostState>,
+    pending: VecDeque<PendingResend>,
+    access_seq: u64,
+}
+
+impl HostTracker {
+    pub fn new(max_hosts: usize, resend_delay: Duration, no_resend: bool) -> Self {
+        Self {
+            max_hosts: max_hosts.max(1),
+            resend_delay,
+            no_resend,
+            hosts: HashMap::new(),
+            pending: VecDeque::new(),
+            access_seq: 0,
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.hosts.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.hosts.is_empty()
+    }
+
+    pub fn contains_host(&self, addr: &SocketAddr) -> bool {
+        self.hosts.contains_key(addr)
+    }
+
+    pub fn observe(
+        &mut self,
+        sender: SocketAddr,
+        pkt_no: u8,
+        orig_pkt_no: u8,
+        now: Instant,
+    ) -> PacketSequenceOutcome {
+        self.access_seq = self.access_seq.wrapping_add(1);
+        if !self.hosts.contains_key(&sender) && self.hosts.len() >= self.max_hosts {
+            self.evict_lru();
+        }
+        let seq = self.access_seq;
+        let state = self.hosts.entry(sender).or_insert_with(|| HostState {
+            bitmap: ResendBitmap::new(),
+            last_seen_seq: seq,
+            last_orig_pkt_no: None,
+        });
+        state.last_seen_seq = seq;
+        let outcome = state.bitmap.observe(pkt_no, orig_pkt_no);
+        if pkt_no == orig_pkt_no
+            && state
+                .last_orig_pkt_no
+                .is_none_or(|prev| pkt_no.wrapping_sub(prev) < 128)
+        {
+            state.last_orig_pkt_no = Some(pkt_no);
+        }
+        if !self.no_resend {
+            let send_at = now + self.resend_delay;
+            for &missing_no in &outcome.missing {
+                let already_queued = self
+                    .pending
+                    .iter()
+                    .any(|p| p.target == sender && p.pkt_no == missing_no);
+                if !already_queued {
+                    self.pending.push_back(PendingResend {
+                        target: sender,
+                        pkt_no: missing_no,
+                        send_at,
+                    });
+                }
+            }
+        }
+        outcome
+    }
+
+    pub fn pop_due_resends(&mut self, now: Instant) -> Vec<(SocketAddr, u8)> {
+        let mut due = Vec::new();
+        let mut remaining = VecDeque::with_capacity(self.pending.len());
+        while let Some(entry) = self.pending.pop_front() {
+            if entry.send_at > now {
+                remaining.push_back(entry);
+                continue;
+            }
+            let still_missing = self.hosts.get(&entry.target).is_some_and(|host| {
+                !host.bitmap.is_seen(entry.pkt_no)
+                    && host
+                        .last_orig_pkt_no
+                        .is_none_or(|last| last.wrapping_sub(entry.pkt_no) < 128)
+            });
+            if still_missing {
+                due.push((entry.target, entry.pkt_no));
+            }
+        }
+        self.pending = remaining;
+        due
+    }
+
+    pub fn next_resend_deadline(&self) -> Option<Instant> {
+        self.pending.iter().map(|p| p.send_at).min()
+    }
+
+    fn evict_lru(&mut self) {
+        let Some(victim) = self
+            .hosts
+            .iter()
+            .min_by_key(|(_, state)| state.last_seen_seq)
+            .map(|(addr, _)| *addr)
+        else {
+            return;
+        };
+        self.hosts.remove(&victim);
+        self.pending.retain(|p| p.target != victim);
+    }
+}
+
+pub fn bind_udp_socket(cfg: &IngestConfig) -> Result<UdpSocket, IngestError> {
+    cfg.validate()?;
+    let sock = Socket::new(
+        Domain::for_address(cfg.bind_addr),
+        Type::DGRAM,
+        Some(Protocol::UDP),
+    )?;
+    sock.set_reuse_address(true)?;
+    sock.set_recv_buffer_size(cfg.so_rcvbuf_bytes)?;
+    sock.bind(&cfg.bind_addr.into())?;
+    if let Some(group) = cfg.multicast_group {
+        let iface = cfg.multicast_iface.unwrap_or(Ipv4Addr::UNSPECIFIED);
+        sock.join_multicast_v4(&group, &iface)?;
+    }
+    sock.set_nonblocking(true)?;
+    let std_sock: std::net::UdpSocket = sock.into();
+    Ok(UdpSocket::from_std(std_sock)?)
+}
+
+pub fn check_timestamp_window(
+    block_ns: i64,
+    now_ns: i64,
+    past_limit_secs: Option<u64>,
+    future_limit_secs: Option<u64>,
+    ts_all_accept: bool,
+) -> bool {
+    if ts_all_accept {
+        return true;
+    }
+    if let Some(past) = past_limit_secs {
+        let past_ns = secs_to_nanos_saturated(past);
+        if block_ns < now_ns.saturating_sub(past_ns) {
+            return false;
+        }
+    }
+    if let Some(future) = future_limit_secs {
+        let future_ns = secs_to_nanos_saturated(future);
+        if block_ns > now_ns.saturating_add(future_ns) {
+            return false;
+        }
+    }
+    true
+}
+
+fn secs_to_nanos_saturated(secs: u64) -> i64 {
+    i64::try_from(secs)
+        .unwrap_or(i64::MAX)
+        .saturating_mul(1_000_000_000)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn host_tracker_wraparound_delayed_resend_and_suppression() {
+        let sender: SocketAddr = "127.0.0.1:40001".parse().expect("addr");
+        let t0 = Instant::now();
+        let mut tracker = HostTracker::new(100, Duration::from_secs(1), false);
+
+        assert!(!tracker.observe(sender, 254, 254, t0).is_duplicate_resend);
+        let outcome = tracker.observe(sender, 1, 1, t0);
+        assert_eq!(outcome.missing, vec![255, 0]);
+        assert!(
+            tracker
+                .pop_due_resends(t0 + Duration::from_millis(500))
+                .is_empty()
+        );
+
+        // Packet 255 arrives late before resend deadline; only 0 should be requested.
+        assert!(
+            !tracker
+                .observe(sender, 255, 255, t0 + Duration::from_millis(600))
+                .is_duplicate_resend
+        );
+        let due = tracker.pop_due_resends(t0 + Duration::from_secs(1));
+        assert_eq!(due, vec![(sender, 0)]);
+
+        // Duplicate resend for already-seen 255 is flagged.
+        assert!(
+            tracker
+                .observe(sender, 2, 255, t0 + Duration::from_secs(2))
+                .is_duplicate_resend
+        );
+    }
+
+    #[test]
+    fn host_tracker_respects_no_resend_and_lru_cap() {
+        let h1: SocketAddr = "127.0.0.1:40001".parse().expect("h1");
+        let h2: SocketAddr = "127.0.0.1:40002".parse().expect("h2");
+        let h3: SocketAddr = "127.0.0.1:40003".parse().expect("h3");
+        let t0 = Instant::now();
+
+        let mut no_resend_tracker = HostTracker::new(2, Duration::ZERO, true);
+        no_resend_tracker.observe(h1, 1, 1, t0);
+        no_resend_tracker.observe(h1, 5, 5, t0);
+        assert!(no_resend_tracker.pop_due_resends(t0).is_empty());
+
+        let mut lru_tracker = HostTracker::new(2, Duration::from_secs(1), false);
+        lru_tracker.observe(h1, 10, 10, t0);
+        lru_tracker.observe(h2, 10, 10, t0);
+        // Touch h1 so h2 becomes least-recently-used.
+        lru_tracker.observe(h1, 11, 11, t0);
+        lru_tracker.observe(h3, 10, 10, t0);
+        assert_eq!(lru_tracker.len(), 2);
+        assert!(lru_tracker.contains_host(&h1));
+        assert!(!lru_tracker.contains_host(&h2));
+        assert!(lru_tracker.contains_host(&h3));
+    }
+
+    #[test]
+    fn timestamp_window_filters_past_and_future_unless_all_accept() {
+        let now = 1_700_000_000_000_000_000i64;
+        assert!(check_timestamp_window(
+            now - 5_000_000_000,
+            now,
+            Some(10),
+            Some(10),
+            false
+        ));
+        assert!(!check_timestamp_window(
+            now - 11_000_000_000,
+            now,
+            Some(10),
+            Some(10),
+            false
+        ));
+        assert!(!check_timestamp_window(
+            now + 11_000_000_000,
+            now,
+            Some(10),
+            Some(10),
+            false
+        ));
+        assert!(check_timestamp_window(
+            now - 1_000_000_000_000,
+            now,
+            Some(10),
+            Some(10),
+            true
+        ));
+    }
+}

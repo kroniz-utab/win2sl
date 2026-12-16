@@ -1,0 +1,24 @@
+[package]
+name = "win2sl-codec"
+description = "Clean-room pure-Rust WIN/WIN32 waveform codec, UDP wire framing, Channel Table parser, and UTC/leap-second calendar"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["win32", "seismic", "waveform", "codec"]
+categories = ["parsing", "science"]
+readme = "README.md"
+
+[lints]
+workspace = true
+
+[features]
+default = []
+serde = ["dep:serde"]
+mseed = ["dep:crust-mseed"]
+
+[dependencies]
+thiserror = { workspace = true }
+serde = { workspace = true, optional = true }
+crust-mseed = { workspace = true, optional = true }

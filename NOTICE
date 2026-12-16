@@ -1,0 +1,19 @@
+win2sc
+Copyright 2026 kroniz-utab
+
+This product is a clean-room Apache-2.0 pure-Rust implementation of the
+Japanese WIN / WIN32 seismic waveform protocol, UDP telemetry framing,
+Channel Table metadata conversion, FDSN StationXML 1.2 export, and
+SeisComP SeedLink plugin / server protocols.
+
+No copyleft (GPL, AGPL, LGPL) source code is copied into production crates.
+Protocol specifications and clean-room behavior were verified independently
+against public specifications and read-only reference fixtures, including:
+
+- ERI WIN / WIN_pkg protocol format specification (University of Tokyo)
+- NIED WIN32 format specification (Hi-net)
+- SeisComP SeedLink plugin interface specification (GFZ / gempa)
+- FDSN SeedLink v4.0 and FDSN StationXML 1.2 specifications
+- okadak0806/win2zarr (Apache-2.0) synthetic WIN32 test specifications
+- tktmyd/fwin (MIT) WIN/WIN32 reference behavior
+- kroniz-utab/seedcrust (crust-mseed, crust-slink-proto, Apache-2.0)

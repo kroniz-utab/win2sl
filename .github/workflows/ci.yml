@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [stable, nightly, development]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      # win2sl depends on crust-mseed from seedcrust-sdk. Once it is published
+      # this checkout step is no longer needed.
+      - uses: actions/checkout@v4
+        with:
+          repository: kroniz-utab/seedcrust-sdk
+          path: ../seedcrust-sdk
+          token: ${{ secrets.SEEDCRUST_SDK_TOKEN }}
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v4
+        with:
+          repository: kroniz-utab/seedcrust-sdk
+          path: ../seedcrust-sdk
+          token: ${{ secrets.SEEDCRUST_SDK_TOKEN }}
+      - run: cargo package --workspace --no-verify

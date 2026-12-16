@@ -1,0 +1,33 @@
+[workspace]
+members = [
+    "crates/win2sl-codec",
+    "crates/win2sl-ingest",
+    "crates/win2sl-export",
+    "crates/win2sl",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/kroniz-utab/win2sl"
+rust-version = "1.85"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.dependencies]
+# Peer crates from seedcrust-sdk (path for local dev, version once published).
+crust-mseed = { version = "0.1.2", path = "../seedcrust-sdk/crates/crust-mseed" }
+
+win2sl-codec = { version = "0.1.0", path = "crates/win2sl-codec" }
+win2sl-ingest = { version = "0.1.0", path = "crates/win2sl-ingest" }
+win2sl-export = { version = "0.1.0", path = "crates/win2sl-export" }
+
+serde = { version = "1", features = ["derive"] }
+socket2 = "0.6"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "sync", "time", "macros"] }
+tracing = "0.1"

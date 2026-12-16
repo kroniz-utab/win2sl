@@ -1,0 +1,22 @@
+[package]
+name = "win2sl-ingest"
+description = "Reusable async real-time WIN UDP ingestion, resend tracking, jitter reordering, and miniSEED packetization engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["udp", "ingest", "seismic", "tokio"]
+categories = ["network-programming", "science"]
+readme = "README.md"
+
+[lints]
+workspace = true
+
+[dependencies]
+win2sl-codec = { workspace = true, features = ["mseed"] }
+crust-mseed = { workspace = true }
+tokio = { workspace = true }
+socket2 = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
