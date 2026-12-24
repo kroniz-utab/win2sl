@@ -333,7 +333,7 @@ dependencies = [
 
 [[package]]
 name = "win2sl-ingest"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "crust-mseed",
  "socket2",
