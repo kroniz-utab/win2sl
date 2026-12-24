@@ -260,7 +260,7 @@ async fn loopback_never_sends_more_resend_requests_than_datagrams_received() {
     let dst = sock.local_addr().expect("addr");
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let table = ChannelTableHandle::new(ChannelTable::default());
-    let (_rx, _metrics, _join) =
+    let (_rx, _metrics, join) =
         IngestEngine::spawn_with_socket(cfg, sock, table, shutdown_rx).expect("spawn");
 
     let sender = UdpSocket::bind("127.0.0.1:0").await.expect("sender");
@@ -283,6 +283,7 @@ async fn loopback_never_sends_more_resend_requests_than_datagrams_received() {
     assert!(requests > 0, "gaps were not requested at all");
     assert!(requests <= 20, "{requests} requests for 20 datagrams");
     shutdown_tx.send(true).expect("shutdown");
+    join.await.expect("join").expect("ok");
 }
 
 #[tokio::test]

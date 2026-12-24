@@ -122,17 +122,31 @@ impl HostTracker {
                 && host
                     .last_orig_pkt_no
                     .is_none_or(|last| last.wrapping_sub(entry.pkt_no) < 128);
-            if still_missing && host.resend_credit > 0 {
-                host.resend_credit -= 1;
-                due.push((entry.target, entry.pkt_no));
+            if !still_missing {
+                continue;
             }
+            if host.resend_credit == 0 {
+                // The sender's next datagram pays for it.
+                remaining.push_back(entry);
+                continue;
+            }
+            host.resend_credit -= 1;
+            due.push((entry.target, entry.pkt_no));
         }
         self.pending = remaining;
         due
     }
 
     pub fn next_resend_deadline(&self) -> Option<Instant> {
-        self.pending.iter().map(|p| p.send_at).min()
+        self.pending
+            .iter()
+            .filter(|p| {
+                self.hosts
+                    .get(&p.target)
+                    .is_some_and(|host| host.resend_credit > 0)
+            })
+            .map(|p| p.send_at)
+            .min()
     }
 
     fn evict_lru(&mut self) {
@@ -235,22 +249,61 @@ mod tests {
         );
     }
 
+    fn due_pkt_nos(tracker: &mut HostTracker, now: Instant) -> Vec<u8> {
+        let due = tracker.pop_due_resends(now);
+        due.into_iter().map(|(_, pkt_no)| pkt_no).collect()
+    }
+
     #[test]
     fn host_tracker_requests_a_whole_burst_lost_on_a_steady_feed_at_once() {
         let sender: SocketAddr = "127.0.0.1:40001".parse().expect("addr");
         let t0 = Instant::now();
         let mut tracker = HostTracker::new(100, Duration::ZERO, false);
-        for pkt_no in 0..100 {
-            tracker.observe(sender, pkt_no, pkt_no, t0);
+        // Packet numbers wrap once and end at 43.
+        for i in 0..300u16 {
+            tracker.observe(sender, i as u8, i as u8, t0);
         }
-        // Packets 100-161 are lost: the longest gap that is still requested.
-        tracker.observe(sender, 162, 162, t0);
-        let due: Vec<u8> = tracker
-            .pop_due_resends(t0)
-            .into_iter()
-            .map(|(_, pkt_no)| pkt_no)
-            .collect();
-        assert_eq!(due, (100..162).collect::<Vec<u8>>());
+        // Packets 44-105 are lost: the longest gap that is still requested.
+        tracker.observe(sender, 106, 106, t0);
+        assert_eq!(
+            due_pkt_nos(&mut tracker, t0),
+            (44..106).collect::<Vec<u8>>()
+        );
+    }
+
+    #[test]
+    fn host_tracker_requests_an_early_loss_as_more_datagrams_arrive() {
+        let sender: SocketAddr = "127.0.0.1:40001".parse().expect("addr");
+        let t0 = Instant::now();
+        let mut tracker = HostTracker::new(100, Duration::ZERO, false);
+        tracker.observe(sender, 0, 0, t0);
+        // Packets 1-3 are lost, after only two datagrams.
+        tracker.observe(sender, 4, 4, t0);
+        assert_eq!(due_pkt_nos(&mut tracker, t0), [1, 2]);
+        // The rest waits for a datagram, not for a timer that would fire again and again.
+        assert_eq!(tracker.next_resend_deadline(), None);
+        tracker.observe(sender, 5, 5, t0);
+        assert_eq!(due_pkt_nos(&mut tracker, t0), [3]);
+    }
+
+    #[test]
+    fn host_tracker_limits_requests_per_sender_with_any_delay() {
+        let a: SocketAddr = "127.0.0.1:40001".parse().expect("a");
+        let b: SocketAddr = "127.0.0.1:40002".parse().expect("b");
+        for delay in [Duration::ZERO, Duration::from_secs(1)] {
+            let mut now = Instant::now();
+            let mut tracker = HostTracker::new(100, delay, false);
+            let mut to_a = 0;
+            for i in 0..100u8 {
+                let pkt_no = i.wrapping_mul(63);
+                tracker.observe(a, pkt_no, pkt_no, now);
+                // A steady sender does not pay for the other one.
+                tracker.observe(b, i, i, now);
+                now += Duration::from_secs(2);
+                to_a += tracker.pop_due_resends(now).len();
+            }
+            assert!((1..=100).contains(&to_a), "{to_a} requests, {delay:?}");
+        }
     }
 
     #[test]
