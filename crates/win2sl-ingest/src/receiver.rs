@@ -21,6 +21,9 @@ struct HostState {
     bitmap: ResendBitmap,
     last_seen_seq: u64,
     last_orig_pkt_no: Option<u8>,
+    /// Resend requests this sender may still get: one per datagram received. Sender addresses can
+    /// be forged, so more would let anyone flood a third party through us.
+    resend_credit: u8,
 }
 
 #[derive(Debug)]
@@ -73,8 +76,10 @@ impl HostTracker {
             bitmap: ResendBitmap::new(),
             last_seen_seq: seq,
             last_orig_pkt_no: None,
+            resend_credit: 0,
         });
         state.last_seen_seq = seq;
+        state.resend_credit = state.resend_credit.saturating_add(1);
         let outcome = state.bitmap.observe(pkt_no, orig_pkt_no);
         if pkt_no == orig_pkt_no
             && state
@@ -110,13 +115,15 @@ impl HostTracker {
                 remaining.push_back(entry);
                 continue;
             }
-            let still_missing = self.hosts.get(&entry.target).is_some_and(|host| {
-                !host.bitmap.is_seen(entry.pkt_no)
-                    && host
-                        .last_orig_pkt_no
-                        .is_none_or(|last| last.wrapping_sub(entry.pkt_no) < 128)
-            });
-            if still_missing {
+            let Some(host) = self.hosts.get_mut(&entry.target) else {
+                continue;
+            };
+            let still_missing = !host.bitmap.is_seen(entry.pkt_no)
+                && host
+                    .last_orig_pkt_no
+                    .is_none_or(|last| last.wrapping_sub(entry.pkt_no) < 128);
+            if still_missing && host.resend_credit > 0 {
+                host.resend_credit -= 1;
                 due.push((entry.target, entry.pkt_no));
             }
         }
@@ -226,6 +233,24 @@ mod tests {
                 .observe(sender, 2, 255, t0 + Duration::from_secs(2))
                 .is_duplicate_resend
         );
+    }
+
+    #[test]
+    fn host_tracker_requests_a_whole_burst_lost_on_a_steady_feed_at_once() {
+        let sender: SocketAddr = "127.0.0.1:40001".parse().expect("addr");
+        let t0 = Instant::now();
+        let mut tracker = HostTracker::new(100, Duration::ZERO, false);
+        for pkt_no in 0..100 {
+            tracker.observe(sender, pkt_no, pkt_no, t0);
+        }
+        // Packets 100-161 are lost: the longest gap that is still requested.
+        tracker.observe(sender, 162, 162, t0);
+        let due: Vec<u8> = tracker
+            .pop_due_resends(t0)
+            .into_iter()
+            .map(|(_, pkt_no)| pkt_no)
+            .collect();
+        assert_eq!(due, (100..162).collect::<Vec<u8>>());
     }
 
     #[test]

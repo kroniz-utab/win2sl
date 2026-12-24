@@ -251,6 +251,40 @@ async fn loopback_wraparound_resend_and_duplicate_suppression() {
     assert!(!frames.is_empty());
 }
 
+/// Sender addresses can be forged, so nobody may get more requests than the datagrams sent in
+/// their name.
+#[tokio::test]
+async fn loopback_never_sends_more_resend_requests_than_datagrams_received() {
+    let cfg = loopback_config();
+    let sock = bind_udp_socket(&cfg).expect("bind");
+    let dst = sock.local_addr().expect("addr");
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    let table = ChannelTableHandle::new(ChannelTable::default());
+    let (_rx, _metrics, _join) =
+        IngestEngine::spawn_with_socket(cfg, sock, table, shutdown_rx).expect("spawn");
+
+    let sender = UdpSocket::bind("127.0.0.1:0").await.expect("sender");
+    let mut buf = [0u8; 8];
+    let mut requests = 0;
+    for i in 0..20u8 {
+        // A keepalive that skips 62 packet numbers.
+        let pkt_no = i.wrapping_mul(63);
+        sender
+            .send_to(&[pkt_no, pkt_no, 0xFF], dst)
+            .await
+            .expect("send");
+        while timeout(Duration::from_millis(50), sender.recv_from(&mut buf))
+            .await
+            .is_ok()
+        {
+            requests += 1;
+        }
+    }
+    assert!(requests > 0, "gaps were not requested at all");
+    assert!(requests <= 20, "{requests} requests for 20 datagrams");
+    shutdown_tx.send(true).expect("shutdown");
+}
+
 #[tokio::test]
 async fn loopback_req_splits_above_512_channels() {
     let target = UdpSocket::bind("127.0.0.1:0").await.expect("target");
