@@ -797,12 +797,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_ch_with_euc_jp_sibling_inheritance_and_map_precedence() {
+    fn parses_ch_with_non_utf8_comment_sibling_inheritance_and_map_precedence() {
         let mut ch_bytes =
-            b"0206 1 0 GNZ U 3 20 230 m/s 1 0.7 6 9.54e-6 36.65 139.41 880 0 0 ".to_vec();
-        ch_bytes.extend_from_slice(&[0xB6, 0xE4, 0xBB, 0xB3]);
-        ch_bytes.extend_from_slice(b"\n0207 1 0 GNZ N 3 20 230 m/s 1 0.7 6 9.54e-6\n");
-        ch_bytes.extend_from_slice(b"0209 1 0 GNZ wU 5 22 1498 m/s 100 0.7 -12 2.38e-6\n");
+            b"5A11 1 0 KTBR U 4 21 175 m/s 0.5 0.62 18 4.1e-6 12.25 47.5 312 0 0 ".to_vec();
+        ch_bytes.extend_from_slice(&[0xFF, 0xFE, 0x80, 0xC1]);
+        ch_bytes.extend_from_slice(b"\n5A12 1 0 KTBR N 4 21 175 m/s 0.5 0.62 18 4.1e-6\n");
+        ch_bytes.extend_from_slice(b"5A14 1 0 KTBR wU 6 23 955 m/s 45 0.68 -9 1.7e-6\n");
 
         let ch_table = ChannelTable::parse_ch_bytes(&ch_bytes).expect("parse ch");
         assert_eq!(
@@ -810,22 +810,22 @@ mod tests {
                 .coordinates
                 .expect("inherited")
                 .elevation_m,
-            880.0
+            312.0
         );
 
         let map_table =
-            ChannelTable::parse_win2sl_map_bytes(b"0207 JP.GNZ2.01.HHN HHN\n").expect("map");
+            ChannelTable::parse_win2sl_map_bytes(b"5A12 JP.KTBR2.01.HHN HHN\n").expect("map");
         let merged = ChannelTable::merge_with_map_precedence(ch_table, map_table);
         let opts = ChannelMappingOptions::default();
 
-        let r_u = merged.resolve(0x0206, 100.0, None, &opts).expect("u");
+        let r_u = merged.resolve(0x5A11, 100.0, None, &opts).expect("u");
         assert_eq!((r_u.network.as_str(), r_u.channel.as_str()), ("XX", "EHZ"));
 
-        let r_n = merged.resolve(0x0207, 100.0, None, &opts).expect("n");
-        assert_eq!(r_n.seed_string(), "JP.GNZ2.01.HHN");
+        let r_n = merged.resolve(0x5A12, 100.0, None, &opts).expect("n");
+        assert_eq!(r_n.seed_string(), "JP.KTBR2.01.HHN");
         assert!(r_n.calibration.is_some());
 
-        let r_wu = merged.resolve(0x0209, 20.0, None, &opts).expect("wu");
+        let r_wu = merged.resolve(0x5A14, 20.0, None, &opts).expect("wu");
         assert_eq!(r_wu.channel, "BHZ");
     }
 
@@ -903,8 +903,8 @@ mod tests {
         // Numeric station name "0001" in both standard 18-col and ERI extra-column rows.
         let ch = ChannelTable::parse_ch_bytes(
             b"\
-0200 1 0 0001 U 3 20 230 m/s 1 0.7 6 9.54e-6 36.65 139.41 880 0 0
-0201 1 0 9 0001 D 3 20 230 * * 0.7 6 9.54e-6
+0200 1 0 0001 U 4 21 175 m/s 0.5 0.62 18 4.1e-6 12.25 47.5 312 0 0
+0201 1 0 9 0001 D 4 21 175 * * 0.62 18 4.1e-6
 ",
         )
         .expect("numeric station");

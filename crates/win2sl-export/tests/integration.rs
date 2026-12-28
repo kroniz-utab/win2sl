@@ -43,7 +43,7 @@ fn end_to_end_win_to_sds_with_jst_utc_midnight_split_and_append_dedup() {
     let sds_dir = dir.path().join("sds");
     fs::create_dir_all(&in_dir).expect("mkdir");
 
-    let ch_bytes = b"0206 1 0 N.GNZ U 3 20 230 m/s 1 0.7 0 1e-6 36.65 139.41 880 0 0\n";
+    let ch_bytes = b"5A11 1 0 N.KTBR U 4 21 175 m/s 0.5 0.62 0 2e-6 12.25 47.5 312 0 0\n";
     let table = ChannelTable::parse_ch_bytes(ch_bytes).expect("ch");
 
     // 2025-05-02 08:59:58..09:00:01 JST == 2025-05-01 23:59:58..2025-05-02 00:00:01 UTC.
@@ -60,7 +60,7 @@ fn end_to_end_win_to_sds_with_jst_utc_midnight_split_and_append_dedup() {
                 second: sec,
                 subsec_ns: 0,
             },
-            0x0206,
+            0x5A11,
             (0..100).map(|i| i + i32::from(sec)).collect(),
         );
         f1_bytes.extend_from_slice(&encode_win1_file_block(&sb).expect("enc1"));
@@ -77,7 +77,7 @@ fn end_to_end_win_to_sds_with_jst_utc_midnight_split_and_append_dedup() {
                 second: 0,
                 subsec_ns: 0,
             },
-            0x0206,
+            0x5A11,
             vec![1000; 100],
         ),
         build_block(
@@ -91,7 +91,7 @@ fn end_to_end_win_to_sds_with_jst_utc_midnight_split_and_append_dedup() {
                 second: 1,
                 subsec_ns: 0,
             },
-            0x0206,
+            0x5A11,
             vec![2000; 100],
         ),
     ])
@@ -118,7 +118,7 @@ fn end_to_end_win_to_sds_with_jst_utc_midnight_split_and_append_dedup() {
     assert!(sum1.records_written >= 2);
     assert_eq!(sum1.records_skipped_duplicate, 0);
 
-    let sid = SourceId::from_nslc("JP", "GNZ", "", "EHZ").expect("sid");
+    let sid = SourceId::from_nslc("JP", "KTBR", "", "EHZ").expect("sid");
     let day121 = sds_path(&sds_dir, &sid, 2025, 121);
     let day122 = sds_path(&sds_dir, &sid, 2025, 122);
     assert!(day121.exists());

@@ -26,7 +26,7 @@ pub struct StationXmlOptions {
 impl Default for StationXmlOptions {
     fn default() -> Self {
         Self {
-            source_name: "win2sc".to_string(),
+            source_name: "win2sl".to_string(),
             sender: None,
             default_sample_rate_hz: 100.0,
             inferred_sample_rates: HashMap::new(),
@@ -585,18 +585,18 @@ mod tests {
     #[test]
     fn generates_two_stage_stationxml_with_sibling_coords_and_negative_gain() {
         let ch_data = b"\
-0206 1 0 N.GNZ U 3 20 230 m/s 1 0.7 6 9.54e-6 36.65 139.41 880 0 0
-0207 1 0 N.GNZ N 3 20 230 m/s 1 0.7 6 9.54e-6
-0209 1 0 N.GNZ wU 5 22 1498 m/s 100 0.7 -12 2.38e-6 36.65 139.41 880 0 0
+5A11 1 0 N.KTBR U 4 21 175 m/s 0.5 0.62 18 4.1e-6 12.25 47.5 312 0 0
+5A12 1 0 N.KTBR N 4 21 175 m/s 0.5 0.62 18 4.1e-6
+5A14 1 0 N.KTBR wU 6 23 955 m/s 45 0.68 -9 1.7e-6 12.25 47.5 312 0 0
 ";
         let table = ChannelTable::parse_ch_bytes(ch_data).expect("parse ch");
         let mut opts = StationXmlOptions::default();
         opts.mapping_options
             .net_map
             .insert("N".to_string(), "JP".to_string());
-        opts.inferred_sample_rates.insert(0x0206, 100.0);
-        opts.inferred_sample_rates.insert(0x0207, 100.0);
-        opts.inferred_sample_rates.insert(0x0209, 20.0);
+        opts.inferred_sample_rates.insert(0x5A11, 100.0);
+        opts.inferred_sample_rates.insert(0x5A12, 100.0);
+        opts.inferred_sample_rates.insert(0x5A14, 20.0);
         opts.sender = Some("Obs<Test>&Co".to_string());
 
         let mut buf = Vec::new();
@@ -606,9 +606,10 @@ mod tests {
         let xml = String::from_utf8(buf).expect("utf8");
         assert!(xml.contains("xmlns=\"http://www.fdsn.org/xml/station/1\""));
         assert!(xml.contains("schemaVersion=\"1.2\""));
+        assert!(xml.contains("<Source>win2sl</Source>"));
         assert!(xml.contains("<Sender>Obs&lt;Test&gt;&amp;Co</Sender>"));
         assert!(xml.contains("<Network code=\"JP\">"));
-        assert!(xml.contains("<Station code=\"GNZ\">"));
+        assert!(xml.contains("<Station code=\"KTBR\">"));
         assert!(xml.contains("<Channel code=\"EHN\" locationCode=\"\">"));
         assert!(xml.contains("<Depth>0.0</Depth>"));
         assert!(xml.contains("<InputUnits>\n              <Name>M/S</Name>"));
@@ -618,8 +619,8 @@ mod tests {
         assert!(!xml.contains("m/s/s"));
         assert!(!xml.contains("<Stage number=\"3\">"));
 
-        // Sibling EHN inherited elevation 880.0 from U.
-        assert_eq!(xml.matches("<Elevation>880.0</Elevation>").count(), 4);
+        // Sibling EHN inherited elevation 312.0 from U.
+        assert_eq!(xml.matches("<Elevation>312.0</Elevation>").count(), 4);
 
         // Verify f_ref alignment across NormalizationFrequency, Stage 1 StageGain, and InstrumentSensitivity.
         assert!(xml.contains("<NormalizationFrequency>20.0</NormalizationFrequency>"));
@@ -627,13 +628,13 @@ mod tests {
         assert!(xml.contains("<Frequency>20.0</Frequency>"));
         assert!(xml.contains("<Frequency>1.0</Frequency>"));
 
-        // Verify -12 dB preamp gain folded into Stage 2.
-        let expected_neg_stage2 = 10.0_f64.powf(-12.0 / 20.0) / 2.38e-6;
+        // Verify -9 dB preamp gain folded into Stage 2.
+        let expected_neg_stage2 = 10.0_f64.powf(-9.0 / 20.0) / 1.7e-6;
         assert!(xml.contains(&format!(
             "<Value>{}</Value>",
             format_xml_f64(expected_neg_stage2)
         )));
-        let expected_total = 1498.0 * expected_neg_stage2;
+        let expected_total = 955.0 * expected_neg_stage2;
         assert!(xml.contains(&format!(
             "<Value>{}</Value>",
             format_xml_f64(expected_total)

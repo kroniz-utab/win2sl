@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Monitor (MON) packets are recognised only when they consist of complete channel blocks.
+- Packet numbers are compared with RFC 1982 arithmetic over a window of 128. Gaps of up to 64 packets are requested again (was 62), including gaps revealed by resent packets.
+- Test fixtures use an invented station.
+- StationXML names `win2sl` as its source.
 - `LICENSE` is now the official Apache-2.0 text, and every crate ships it with `NOTICE`.
 - `NOTICE` and the crate descriptions state which references were read. The clean-room claim is removed.
 - Added `PROVENANCE.md`, `CONTRIBUTING.md`, `SECURITY.md` and a licence check in CI.
