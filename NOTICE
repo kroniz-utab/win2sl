@@ -1,19 +1,22 @@
-win2sc
-Copyright 2026 kroniz-utab
+win2sl
+Copyright 2026 kroniz-utab and contributors
 
-This product is a clean-room Apache-2.0 pure-Rust implementation of the
-Japanese WIN / WIN32 seismic waveform protocol, UDP telemetry framing,
-Channel Table metadata conversion, FDSN StationXML 1.2 export, and
-SeisComP SeedLink plugin / server protocols.
+Rust crates for the Japanese WIN / WIN32 seismic waveform formats, UDP
+telemetry, miniSEED and SDS export and FDSN StationXML 1.2. They were written
+with AI tools, and upstream source was read during development. This is not a
+clean-room implementation. PROVENANCE.md in the source repository records the
+origin of each part.
 
-No copyleft (GPL, AGPL, LGPL) source code is copied into production crates.
-Protocol specifications and clean-room behavior were verified independently
-against public specifications and read-only reference fixtures, including:
+References read:
 
-- ERI WIN / WIN_pkg protocol format specification (University of Tokyo)
-- NIED WIN32 format specification (Hi-net)
-- SeisComP SeedLink plugin interface specification (GFZ / gempa)
-- FDSN SeedLink v4.0 and FDSN StationXML 1.2 specifications
-- okadak0806/win2zarr (Apache-2.0) synthetic WIN32 test specifications
-- tktmyd/fwin (MIT) WIN/WIN32 reference behavior
-- kroniz-utab/seedcrust (crust-mseed, crust-slink-proto, Apache-2.0)
+- ERI WIN_pkg 3.0.17 (University of Tokyo): manuals and source (GPL-2.0)
+- NIED WIN32 format description (Hi-net)
+- SeisComP: SeedLink WIN plugin source and fdsnxml2inv behaviour (AGPL-3.0)
+- FDSN StationXML 1.2 specification
+- okadak0806/win2zarr (Apache-2.0), Copyright 2026 Kazumi Okada
+- tktmyd/fwin (MIT), Copyright (c) 2019-2025 Takuto Maeda
+- Howard Hinnant's date algorithms (public domain)
+
+The crates depend on crust-mseed. Its notices are in
+https://github.com/kroniz-utab/seedcrust-sdk/blob/development/NOTICE
+because the published crust-mseed 0.1.3 package does not include them.

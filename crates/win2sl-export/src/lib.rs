@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
-//! Pure sync clean-room SDS Archive writer, miniSEED v2/v3 batch and stream exporter,
+//! Pure sync SDS Archive writer, miniSEED v2/v3 batch and stream exporter,
 //! FDSN StationXML 1.2 emitter, and WIN/WIN32 metadata inspector.
 
 pub mod convert;

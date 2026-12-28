@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
-//! Pure sync clean-room codec for Japanese WIN (`WIN1`) and `WIN32` seismic waveforms,
+//! Pure sync codec for Japanese WIN (`WIN1`) and `WIN32` seismic waveforms,
 //! UDP telemetry framing, Channel Table mapping, and leap-second-aware UTC calendar time.
 
 pub mod channel_table;
