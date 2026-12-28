@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## 2026-12-28
 
-`win2sl-codec` 0.1.1 and `win2sl-ingest` 0.1.2. `win2sl-export` and `win2sl` are not published yet; their changes are listed here too.
+`win2sl-codec` 0.1.1, `win2sl-ingest` 0.1.2, `win2sl-export` 0.1.1 and the `win2sl` facade 0.1.1.
 
 ### Changed
 
