@@ -6,7 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- Monitor (MON) packets are recognised only when they consist of complete channel blocks.
+- Monitor (MON) packet detection was rewritten, without a change in behaviour.
+- A queued resend request is dropped once its number leaves the window of 128.
 - Packet numbers are compared with RFC 1982 arithmetic over a window of 128. Gaps of up to 64 packets are requested again (was 62), including gaps revealed by resent packets.
 - Test fixtures use an invented station.
 - StationXML names `win2sl` as its source.

@@ -87,6 +87,9 @@ impl HostTracker {
             .is_none_or(|prev| pkt_no.wrapping_sub(prev) < 128)
         {
             state.newest_pkt_no = Some(pkt_no);
+            // A number that left the window must not come back to life in the next pass.
+            self.pending
+                .retain(|p| p.target != sender || pkt_no.wrapping_sub(p.pkt_no) < 128);
         }
         if !self.no_resend {
             let send_at = now + self.resend_delay;
@@ -118,11 +121,8 @@ impl HostTracker {
             let Some(host) = self.hosts.get_mut(&entry.target) else {
                 continue;
             };
-            let still_missing = !host.bitmap.is_seen(entry.pkt_no)
-                && host
-                    .newest_pkt_no
-                    .is_none_or(|last| last.wrapping_sub(entry.pkt_no) < 128);
-            if !still_missing {
+            // Entries outside the sender's window were already dropped by `observe`.
+            if host.bitmap.is_seen(entry.pkt_no) {
                 continue;
             }
             if host.resend_credit == 0 {
@@ -279,6 +279,18 @@ mod tests {
         tracker.observe(sender, 10, 10, t0);
         tracker.observe(sender, 12, 5, t0);
         assert_eq!(due_pkt_nos(&mut tracker, t0), [11]);
+    }
+
+    #[test]
+    fn host_tracker_drops_a_request_that_left_the_window_for_good() {
+        let sender: SocketAddr = "127.0.0.1:40001".parse().expect("addr");
+        let t0 = Instant::now();
+        let mut tracker = HostTracker::new(100, Duration::from_secs(1), false);
+        // 1 is lost and queued; 129 pushes it out, and 66 is in the next pass, near 1 again.
+        for pkt_no in [0, 2, 129, 0, 66] {
+            tracker.observe(sender, pkt_no, pkt_no, t0);
+        }
+        assert!(due_pkt_nos(&mut tracker, t0 + Duration::from_secs(1)).is_empty());
     }
 
     #[test]

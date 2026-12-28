@@ -265,8 +265,11 @@ impl ResendBitmap {
         }
     }
 
-    pub fn is_seen(&self, pkt_no: u8) -> bool {
-        self.bit(pkt_no).is_some_and(|bit| self.seen & bit != 0)
+    pub const fn is_seen(&self, pkt_no: u8) -> bool {
+        match self.bit(pkt_no) {
+            Some(bit) => self.seen & bit != 0,
+            None => false,
+        }
     }
 
     pub fn observe(&mut self, pkt_no: u8, orig_pkt_no: u8) -> PacketSequenceOutcome {
@@ -295,9 +298,13 @@ impl ResendBitmap {
         }
     }
 
-    fn bit(&self, pkt_no: u8) -> Option<u128> {
-        let age = self.newest?.wrapping_sub(pkt_no);
-        (age < 128).then(|| 1 << age)
+    const fn bit(&self, pkt_no: u8) -> Option<u128> {
+        match self.newest {
+            Some(newest) if newest.wrapping_sub(pkt_no) < 128 => {
+                Some(1 << newest.wrapping_sub(pkt_no))
+            }
+            _ => None,
+        }
     }
 }
 
@@ -382,6 +389,7 @@ mod tests {
 
     #[test]
     fn resend_bitmap_first_packet_and_serial_order() {
+        const _: bool = ResendBitmap::new().is_seen(0);
         let mut bm = ResendBitmap::default();
         assert!(!bm.is_seen(0));
         assert!(bm.observe(200, 200).missing.is_empty());
