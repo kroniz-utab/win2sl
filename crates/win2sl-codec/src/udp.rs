@@ -235,9 +235,17 @@ fn build_req_wire(seq: u16, n_seq: u16, channels: &[u16]) -> Vec<u8> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PacketSequenceOutcome {
+    pub is_duplicate_resend: bool,
+    pub missing: Vec<u8>,
+}
+
+/// Packet numbers of one sender, compared with RFC 1982 serial number arithmetic.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResendBitmap {
-    quadrants: [u64; 4],
-    last_pkt_no: Option<u8>,
+    newest: Option<u8>,
+    /// Bit `age` is set when the number `newest - age` was received. Bits 0..128 are the window.
+    seen: u128,
 }
 
 impl Default for ResendBitmap {
@@ -246,64 +254,56 @@ impl Default for ResendBitmap {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PacketSequenceOutcome {
-    pub is_duplicate_resend: bool,
-    pub missing: Vec<u8>,
-}
-
 impl ResendBitmap {
+    /// Longer gaps are a sender restart or a long outage, not worth requesting.
+    const MAX_MISSING: u8 = 64;
+
     pub const fn new() -> Self {
         Self {
-            quadrants: [0; 4],
-            last_pkt_no: None,
+            newest: None,
+            seen: 0,
         }
     }
 
     pub const fn is_seen(&self, pkt_no: u8) -> bool {
-        let q = (pkt_no >> 6) as usize;
-        let bit = pkt_no & 0x3f;
-        ((self.quadrants[q] >> bit) & 1) != 0
-    }
-
-    const fn mark_seen(&mut self, pkt_no: u8) {
-        let q = (pkt_no >> 6) as usize;
-        let bit = pkt_no & 0x3f;
-        self.quadrants[q] |= 1u64 << bit;
+        match self.bit(pkt_no) {
+            Some(bit) => self.seen & bit != 0,
+            None => false,
+        }
     }
 
     pub fn observe(&mut self, pkt_no: u8, orig_pkt_no: u8) -> PacketSequenceOutcome {
+        // Asked before the window moves: the original may be about to leave it.
         let is_duplicate_resend = pkt_no != orig_pkt_no && self.is_seen(orig_pkt_no);
-        // Clear opposite quadrant ahead of wraparound so old sequence flags expire.
-        let opposite = (((pkt_no >> 6) + 2) & 3) as usize;
-        self.quadrants[opposite] = 0;
-        self.mark_seen(pkt_no);
-        self.mark_seen(orig_pkt_no);
-
         let mut missing = Vec::new();
-        if pkt_no == orig_pkt_no {
-            match self.last_pkt_no {
-                None => self.last_pkt_no = Some(pkt_no),
-                Some(prev) => {
-                    let delta = pkt_no.wrapping_sub(prev);
-                    // Ignore late out-of-order arrivals behind prev so last_pkt_no stays monotonic.
-                    if delta != 0 && delta < 192 {
-                        if delta > 1 && delta < 64 {
-                            for step in 1..delta {
-                                let candidate = prev.wrapping_add(step);
-                                if !self.is_seen(candidate) {
-                                    missing.push(candidate);
-                                }
-                            }
-                        }
-                        self.last_pkt_no = Some(pkt_no);
+        match self.newest {
+            None => self.newest = Some(pkt_no),
+            Some(newest) => {
+                let step = pkt_no.wrapping_sub(newest);
+                if (1..128).contains(&step) {
+                    if step - 1 <= Self::MAX_MISSING {
+                        missing = (1..step).map(|i| newest.wrapping_add(i)).collect();
                     }
+                    self.newest = Some(pkt_no);
+                    self.seen <<= step;
                 }
             }
+        }
+        for number in [pkt_no, orig_pkt_no] {
+            self.seen |= self.bit(number).unwrap_or(0);
         }
         PacketSequenceOutcome {
             is_duplicate_resend,
             missing,
+        }
+    }
+
+    const fn bit(&self, pkt_no: u8) -> Option<u128> {
+        match self.newest {
+            Some(newest) if newest.wrapping_sub(pkt_no) < 128 => {
+                Some(1 << newest.wrapping_sub(pkt_no))
+            }
+            _ => None,
         }
     }
 }
@@ -385,5 +385,73 @@ mod tests {
         // Late packet 11 must not pull last_pkt_no back to 11.
         assert!(bm.observe(11, 11).missing.is_empty());
         assert!(bm.observe(13, 13).missing.is_empty());
+    }
+
+    #[test]
+    fn resend_bitmap_first_packet_and_serial_order() {
+        const _: bool = ResendBitmap::new().is_seen(0);
+        let mut bm = ResendBitmap::default();
+        assert!(!bm.is_seen(0));
+        assert!(bm.observe(200, 200).missing.is_empty());
+        assert!(bm.is_seen(200));
+        // 128 steps ahead is not newer.
+        assert!(bm.observe(72, 72).missing.is_empty());
+        assert!(!bm.is_seen(72));
+        assert_eq!(bm.observe(202, 202).missing, vec![201]);
+        // 127 steps ahead is newer, but too long a gap to request.
+        assert!(bm.observe(73, 73).missing.is_empty());
+        assert!(bm.is_seen(73) && bm.is_seen(202));
+    }
+
+    #[test]
+    fn resend_bitmap_lists_at_most_64_skipped() {
+        for (skipped, listed) in [(64u8, 64usize), (65, 0)] {
+            let mut bm = ResendBitmap::new();
+            bm.observe(250, 250);
+            let next = 250u8.wrapping_add(skipped + 1);
+            let missing = bm.observe(next, next).missing;
+            assert_eq!(missing.len(), listed, "{skipped} skipped");
+            if listed > 0 {
+                assert_eq!((missing[0], missing[63]), (251, 58));
+            }
+        }
+    }
+
+    #[test]
+    fn resend_bitmap_window_is_128_and_forgets_the_last_pass() {
+        let mut bm = ResendBitmap::new();
+        for i in 0..=255u8 {
+            bm.observe(i, i);
+        }
+        assert!(bm.is_seen(128) && bm.is_seen(255));
+        assert!(!bm.is_seen(127));
+        // 0..=9 were received in the last pass; skipping them now leaves them unseen.
+        assert_eq!(bm.observe(10, 10).missing, (0..10).collect::<Vec<u8>>());
+        assert!((0..10).all(|n| !bm.is_seen(n)));
+        // A late packet becomes seen and does not move the newest number.
+        assert!(bm.observe(3, 3).missing.is_empty());
+        assert!(bm.is_seen(3) && bm.is_seen(10));
+        assert_eq!(bm.observe(11, 11).missing, Vec::<u8>::new());
+    }
+
+    #[test]
+    fn resend_bitmap_resent_packets() {
+        let mut bm = ResendBitmap::new();
+        bm.observe(10, 10);
+        // A resend uses up a number of its own, and so reveals a gap like any packet.
+        let outcome = bm.observe(13, 11);
+        assert_eq!(outcome.missing, vec![11, 12]);
+        assert!(!outcome.is_duplicate_resend);
+        assert!(bm.is_seen(11) && bm.is_seen(13) && !bm.is_seen(12));
+        assert!(bm.observe(14, 11).is_duplicate_resend);
+        // The original was seen before the window moved past it.
+        let mut bm = ResendBitmap::new();
+        bm.observe(0, 0);
+        bm.observe(127, 127);
+        assert!(bm.observe(128, 0).is_duplicate_resend);
+        assert!(!bm.is_seen(0));
+        // An original outside the window is neither a duplicate nor recorded.
+        assert!(!bm.observe(129, 0).is_duplicate_resend);
+        assert!(!bm.is_seen(0));
     }
 }

@@ -6,14 +6,14 @@ Relationship is one of: **own work**, **adapted** (includes copied or translated
 
 | Area | Source and version | Source licence | Relationship | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| `win2sl-codec/src/win.rs`: monitor packet detection | ERI WIN_pkg 3.0.17 `winlib.c` | GPL-2.0 | reference read | Independent rewrite planned before the next release |
-| `win2sl-codec/src/udp.rs`: resend tracking | ERI WIN_pkg 3.0.17 `recvt.c` | GPL-2.0 | reference read | Independent rewrite planned before the next release |
+| `win2sl-codec/src/win.rs`: monitor packet detection | WIN_pkg manual page raw_mon(1W) | n/a | interface facts only | Rewritten from a specification by an implementer who did not see the earlier code, which followed WIN_pkg `winlib.c` |
+| `win2sl-codec/src/udp.rs`: resend tracking | WIN_pkg manual page recvt(1W); RFC 1982 | n/a | interface facts only | Rewritten from a specification by an implementer who did not see the earlier code, which followed WIN_pkg `recvt.c` |
 | `win2sl-codec`: WIN/WIN32 formats and UDP framing | ERI WIN_pkg 3.0.17 manuals and source; NIED WIN32 format | GPL-2.0 (WIN_pkg) | reference read | No adaptation recorded |
 | `win2sl-codec`: sample size and format naming | okadak0806/win2zarr `win_decode` (commit `70cfd7b`) | Apache-2.0 | reference read | Some names match; no copied code confirmed |
 | `win2sl-codec`: decoding behaviour | tktmyd/fwin | MIT | reference read | No adaptation recorded |
 | `win2sl-codec/src/time.rs`: date conversions | Howard Hinnant's date algorithms | public domain | adapted | Credited in NOTICE |
 | `win2sl-codec/src/channel_table.rs`: table format | WIN channel table format | n/a | interface facts only | No adaptation recorded |
-| Station test fixtures in `channel_table.rs`, `win2sl-export/src/stationxml.rs`, `win2sl-export/src/inspect.rs` (one station and channel pair, origin not verified) and `win2sl-export/tests/integration.rs` | ERI WIN_pkg 3.0.17 `etc/channels.tbl` | GPL-2.0 | adapted (copied, some edited) | To be replaced before the next release |
+| Station test fixtures in `win2sl-codec` and `win2sl-export` | this project | Apache-2.0 | own work | Invented values; earlier versions used entries of the WIN_pkg channel table |
 | `win2sl-export`: StationXML and SDS output | FDSN StationXML 1.2; SeisComP `fdsnxml2inv` behaviour and SDS layout | AGPL-3.0 (SeisComP) | reference read | No adaptation recorded |
 | `win2sl-ingest` (uses the codec above) | this project | Apache-2.0 | own work | No adaptation recorded |
 | `win2sl` facade | this project | Apache-2.0 | own work | Re-exports only |

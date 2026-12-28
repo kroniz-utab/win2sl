@@ -248,7 +248,7 @@ mod tests {
 
     #[test]
     fn inspects_win32_stream_and_resolves_channel_table() {
-        let table = ChannelTable::parse_win2sl_map_bytes(b"0206 JP.GNZ..EHZ EHZ\n").expect("map");
+        let table = ChannelTable::parse_win2sl_map_bytes(b"5A11 JP.KTBR..EHZ EHZ\n").expect("map");
         let b1 = SecondBlock {
             format: WinFormat::Win32,
             time: WinCalendarTime {
@@ -264,7 +264,7 @@ mod tests {
             raw_bytes8_11: [0; 4],
             channels: vec![
                 ChannelBlock {
-                    channel_id: 0x0206,
+                    channel_id: 0x5A11,
                     sample_size: SampleSizeCode::OneByte,
                     sample_rate: 100,
                     org_id: Some(1),
@@ -273,7 +273,7 @@ mod tests {
                     minute_packed: false,
                 },
                 ChannelBlock {
-                    channel_id: 0x0207,
+                    channel_id: 0x5A12,
                     sample_size: SampleSizeCode::OneByte,
                     sample_rate: 20,
                     org_id: Some(1),
@@ -303,11 +303,14 @@ mod tests {
         assert_eq!(report.block_count, 2);
         assert_eq!(report.monitor_packets, 0);
         assert_eq!(report.channels.len(), 2);
-        assert_eq!(report.channels[0].channel_id, 0x0206);
+        assert_eq!(report.channels[0].channel_id, 0x5A11);
         assert_eq!(report.channels[0].sample_rate_hz, 100.0);
         assert_eq!(report.channels[0].sample_count, 200);
-        assert_eq!(report.channels[0].source_id.as_deref(), Some("JP.GNZ..EHZ"));
-        assert_eq!(report.channels[1].channel_id, 0x0207);
+        assert_eq!(
+            report.channels[0].source_id.as_deref(),
+            Some("JP.KTBR..EHZ")
+        );
+        assert_eq!(report.channels[1].channel_id, 0x5A12);
         assert_eq!(report.channels[1].sample_count, 40);
         assert_eq!(report.channels[1].source_id, None);
     }

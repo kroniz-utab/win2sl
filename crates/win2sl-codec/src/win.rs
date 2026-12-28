@@ -6,7 +6,6 @@ use crate::time::{CenturyPivot, TzOffset, WinCalendarTime, decode_optional_bcd_b
 
 pub const HEADER_4B_LIMIT: u32 = 4096;
 pub const HEADER_5B_LIMIT: u32 = 1_048_576;
-const SR_MON: usize = 5;
 const MAX_STREAM_BLOCK_BYTES: usize = 64 * 1024 * 1024;
 const STREAM_READ_CHUNK_BYTES: usize = 64 * 1024;
 
@@ -454,31 +453,27 @@ pub fn decode_win1_file_block(
     }
 }
 
+/// Whether `payload` (a MON second block without its time header) is one or more complete channel
+/// blocks: a 2-byte channel number, then five variable-length intervals.
 pub fn is_mon_payload(payload: &[u8]) -> bool {
-    if payload.is_empty() {
-        return false;
-    }
-    let mut pos = 0usize;
-    let mut count = 0usize;
-    while pos < payload.len() {
-        if pos + 2 > payload.len() {
-            return false;
+    let mut rest = payload;
+    loop {
+        match skip_mon_channel(rest) {
+            Some([]) => return true,
+            Some(next) => rest = next,
+            None => return false,
         }
-        pos += 2;
-        for _ in 0..SR_MON {
-            if pos >= payload.len() {
-                return false;
-            }
-            let j = usize::from(payload[pos] & 0x03) * 2;
-            let stride = j + 1 + usize::from(j == 0);
-            pos = match pos.checked_add(stride) {
-                Some(next) if next <= payload.len() => next,
-                _ => return false,
-            };
-        }
-        count += 1;
     }
-    count > 0 && pos == payload.len()
+}
+
+fn skip_mon_channel(block: &[u8]) -> Option<&[u8]> {
+    let mut rest = block.get(2..)?;
+    for _ in 0..5 {
+        // The two low bits of the first byte give the width of the min/max pair.
+        let len = [2, 3, 5, 7][usize::from(rest.first()? & 0b11)];
+        rest = rest.get(len..)?;
+    }
+    Some(rest)
 }
 
 pub fn decode_win32_block(
@@ -960,6 +955,28 @@ mod tests {
             ev,
             StreamEvent::MonitorPacket { byte_len: 22, .. }
         ));
+    }
+
+    #[test]
+    fn mon_payload_needs_complete_channel_blocks_and_nothing_else() {
+        // Channel number, then one interval of each width (2, 3, 5, 7 bytes) and one more.
+        let mut block = vec![0xAB, 0xCD];
+        for (code, len) in [(0u8, 2), (1, 3), (2, 5), (3, 7), (0, 2)] {
+            let mut interval = vec![0xFF; len];
+            interval[0] = 0xFC | code;
+            block.extend(interval);
+        }
+        assert!(is_mon_payload(&block));
+        assert!(is_mon_payload(&block.repeat(3)));
+        assert!(!is_mon_payload(&[]));
+        for cut in 1..block.len() {
+            assert!(!is_mon_payload(&block[..cut]), "cut at {cut}");
+        }
+        for extra in 1..=3 {
+            let mut long = block.clone();
+            long.resize(block.len() + extra, 0);
+            assert!(!is_mon_payload(&long), "{extra} trailing bytes");
+        }
     }
 
     #[test]
