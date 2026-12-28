@@ -17,4 +17,4 @@ Relationship is one of: **own work**, **adapted** (includes copied or translated
 | `win2sl-export`: StationXML and SDS output | FDSN StationXML 1.2; SeisComP `fdsnxml2inv` behaviour and SDS layout | AGPL-3.0 (SeisComP) | reference read | No adaptation recorded |
 | `win2sl-ingest` (uses the codec above) | this project | Apache-2.0 | own work | No adaptation recorded |
 | `win2sl` facade | this project | Apache-2.0 | own work | Re-exports only |
-| `crust-mseed` (dependency) | [seedcrust-sdk](https://github.com/kroniz-utab/seedcrust-sdk) | Apache-2.0 and MIT | unmodified dependency | Notices are in that repository; the published 0.1.3 package lacks them |
+| `crust-mseed` (dependency) | [seedcrust-sdk](https://github.com/kroniz-utab/seedcrust-sdk) | Apache-2.0 and MIT | unmodified dependency | Notices are in its packages from 0.1.4 on |
