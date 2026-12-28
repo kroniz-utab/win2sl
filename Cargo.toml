@@ -19,10 +19,10 @@ unsafe_code = "forbid"
 
 [workspace.dependencies]
 # Peer crates from seedcrust-sdk (published on crates.io).
-crust-mseed = "0.1.3"
+crust-mseed = "0.1.4"
 
-win2sl-codec = { version = "0.1.0", path = "crates/win2sl-codec" }
-win2sl-ingest = { version = "0.1.0", path = "crates/win2sl-ingest" }
+win2sl-codec = { version = "0.1.1", path = "crates/win2sl-codec" }
+win2sl-ingest = { version = "0.1.2", path = "crates/win2sl-ingest" }
 win2sl-export = { version = "0.1.0", path = "crates/win2sl-export" }
 
 serde = { version = "1", features = ["derive"] }

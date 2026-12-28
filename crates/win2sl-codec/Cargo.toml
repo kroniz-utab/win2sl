@@ -1,7 +1,7 @@
 [package]
 name = "win2sl-codec"
 description = "Pure-Rust WIN/WIN32 waveform codec, UDP wire framing, Channel Table parser, and UTC/leap-second calendar"
-version.workspace = true
+version = "0.1.1"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
