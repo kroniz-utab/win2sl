@@ -22,7 +22,9 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "crust-mseed"
-version = "0.1.2"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef60239674aa86b50fed5e2745fa5c0961e7d896bb6cffba3108c252e54cd5b6"
 dependencies = [
  "serde",
  "serde_json",
